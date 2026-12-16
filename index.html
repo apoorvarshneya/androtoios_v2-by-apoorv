@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QuickDrop – send files over Wi-Fi</title>
+<meta name="description" content="Send files between phones over Wi-Fi in the browser. No upload, no app, no account.">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--bg:#f5f6fb;--card:#fff;--ink:#12162f;--mute:#667094;--blue:#2f4bff;--onblue:#fff;--line:#e2e5f5;--ok:#0b8f63;--bad:#d62f4b;--warn:#a15c00}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1020;--card:#171b33;--ink:#eef0ff;--mute:#9aa1c7;--blue:#8aa0ff;--onblue:#0d1020;--line:#2a3057;--ok:#3ddc9a;--bad:#ff7a90;--warn:#ffb454}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.45 "Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;display:flex;justify-content:center;padding:env(safe-area-inset-top) 18px env(safe-area-inset-bottom)}
+main{width:100%;max-width:460px;padding:30px 0 28px}
+h1{margin:0;font-size:32px;letter-spacing:-.02em}
+.sub{margin:4px 0 26px;color:var(--mute)}
+.opt,.btn,.link{display:block;width:100%;font:inherit;cursor:pointer;text-align:left;border-radius:16px;border:0;margin-bottom:12px}
+.opt{background:var(--card);color:var(--ink);border:1px solid var(--line);padding:20px}
+.opt b{display:block;font-size:21px;color:var(--blue)}
+.opt span{color:var(--mute);font-size:15px}
+.btn{background:var(--blue);color:var(--onblue);padding:18px;text-align:center;font-weight:700;font-size:18px}
+.link{background:none;color:var(--mute);text-align:center;font-size:14px;padding:8px}
+.mini{border:0;border-radius:10px;background:var(--blue);color:var(--onblue);font:inherit;font-weight:700;font-size:14px;padding:8px 16px;cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.center{text-align:center}
+.code{font-size:50px;font-weight:800;letter-spacing:.08em;color:var(--blue);font-variant-numeric:tabular-nums;line-height:1.1}
+#qr{display:flex;justify-content:center;margin:14px 0 8px}
+#qr img,#qr canvas{border:6px solid #fff;border-radius:8px}
+.hint{margin:0;color:var(--mute);font-size:14px}
+.status{margin:0 0 12px;font-weight:600}
+.pill{display:inline-block;margin:0 0 12px;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:600;border:1px solid currentColor}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:8px 0 5px}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .15s linear}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.top{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m{font-size:13px;color:var(--mute)}
+input[type=tel]{width:100%;font:800 42px/1.1 inherit;font-family:inherit;letter-spacing:.2em;text-align:center;padding:14px 8px;border:2px solid var(--line);border-radius:14px;color:var(--blue);background:var(--card)}
+footer{margin-top:30px;padding-top:18px;border-top:1px solid var(--line);font-size:13px;color:var(--mute);text-align:center}
+footer p{margin:0 0 4px}
+footer a{color:var(--blue);font-weight:600}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>QuickDrop</h1>
+  <p class="sub">Send files between phones over Wi-Fi. No upload, no app, no account.</p>
+
+  <section id="home">
+    <button class="opt" onclick="startSend()"><b>Send</b><span>Pick files on this phone</span></button>
+    <button class="opt" onclick="askCode()"><b>Receive</b><span>Type a code or scan a QR</span></button>
+  </section>
+
+  <section id="send" hidden>
+    <div id="waiting" class="card center">
+      <div class="code" id="code">······</div>
+      <div id="qr"></div>
+      <p class="hint">On the other phone: open this site, tap <b>Receive</b>, then type the code or scan the QR.</p>
+    </div>
+    <p class="status" id="sstatus">Getting a code…</p>
+    <span class="pill" id="slnk" hidden></span>
+    <div id="pick" hidden>
+      <label class="btn">Add files<input id="picker" type="file" multiple hidden></label>
+      <p class="hint center" style="margin-bottom:14px">You can add more files while others are sending.</p>
+    </div>
+    <div id="sall" class="card" hidden>
+      <div class="bar"><i id="sbar"></i></div>
+      <div class="m" id="stext"></div>
+    </div>
+    <div id="squeue"></div>
+    <button class="link" onclick="location.href=location.pathname">Start over</button>
+  </section>
+
+  <section id="recv" hidden>
+    <div id="codeBox" class="card">
+      <p class="hint center" style="margin-bottom:12px">Type the 6-digit code from the sending phone</p>
+      <input id="codeIn" type="tel" inputmode="numeric" maxlength="6" placeholder="······" autocomplete="off">
+    </div>
+    <p class="status" id="rstatus"></p>
+    <span class="pill" id="rlnk" hidden></span>
+    <button class="btn" id="saveAll" hidden>Save all files</button>
+    <div id="rlist"></div>
+    <button class="link" onclick="location.href=location.pathname">Start over</button>
+  </section>
+
+  <footer>
+    <p>Made by <a href="https://github.com/apoorvarshneya" target="_blank" rel="noopener">@apoorvarshneya</a></p>
+    <p>Inspired by AirDrop and Quick Share. Runs in any modern browser, so it helps when a phone can't use them.</p>
+  </footer>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const PREFIX = 'quickdrop-7f3k-';          // change to something unique to you
+const CHUNK = 64 * 1024, READ = 1024 * 1024, HIGH = 4 * 1024 * 1024;
+const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let peer, conn, waiter = null;
+
+const fmt = n => n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(0) + ' KB' :
+  n < 1073741824 ? (n/1048576).toFixed(1) + ' MB' : (n/1073741824).toFixed(2) + ' GB';
+const fmtTime = s => !isFinite(s) ? '…' : s < 60 ? Math.ceil(s) + ' s' : Math.floor(s/60) + ' min ' + Math.ceil(s%60) + ' s';
+const show = id => ['home','send','recv'].forEach(x => $('#'+x).hidden = x !== id);
+const status = (el, msg, cls) => { el.textContent = msg; el.className = 'status ' + (cls || ''); };
+async function keepAwake(){ try { await navigator.wakeLock.request('screen'); } catch(e){} }
+
+function rowEl(name){                       // one file row: name, bar, small text
+  const el = document.createElement('div'); el.className = 'item';
+  el.innerHTML = '<div class="top"><span class="n"></span></div><div class="bar"><i></i></div><div class="m"></div>';
+  el.querySelector('.n').textContent = name;
+  return { el, set(pct, txt){ el.querySelector('i').style.width = pct + '%'; el.querySelector('.m').textContent = txt; } };
+}
+
+// Shows whether the phones are linked directly or through the router
+function showLink(el, pc){
+  setTimeout(async () => {
+    try {
+      const st = await pc.getStats(), by = {}; let pair;
+      st.forEach(r => by[r.id] = r);
+      st.forEach(r => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = by[r.selectedCandidatePairId]; });
+      if (!pair) st.forEach(r => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+      const a = by[pair.localCandidateId].candidateType, b = by[pair.remoteCandidateId].candidateType;
+      const relay = a === 'relay' || b === 'relay', direct = !relay && a !== 'srflx' && b !== 'srflx';
+      el.textContent = direct ? 'Direct Wi-Fi link' : relay ? 'Relayed (slow)' : 'Through router (may be slower)';
+      el.className = 'pill ' + (direct ? 'ok' : 'warn'); el.hidden = false;
+    } catch(e){}
+  }, 800);
+}
+
+/* ===================== SENDER ===================== */
+let queue = [], running = false, batch = { t0: 0, sent: 0, total: 0 }, lastUi = 0;
+
+function startSend(){
+  show('send'); keepAwake();
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  peer = new Peer(PREFIX + code, { config: ICE });
+  peer.on('open', () => {
+    $('#code').textContent = code.slice(0,3) + ' ' + code.slice(3);
+    $('#qr').innerHTML = '';
+    new QRCode($('#qr'), { text: location.origin + location.pathname + '#' + code, width: 150, height: 150 });
+    status($('#sstatus'), 'Waiting for the other phone…');
+  });
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') { peer.destroy(); startSend(); return; }
+    status($('#sstatus'), 'Cannot reach the connection server. Check your internet. (' + e.type + ')', 'bad');
+  });
+  peer.on('connection', c => {
+    if (conn) { c.close(); return; }
+    conn = c;
+    c.on('open', () => {
+      $('#waiting').hidden = true; $('#pick').hidden = false;
+      status($('#sstatus'), '✓ Connected. Add the files you want to send.', 'ok');
+      showLink($('#slnk'), c.peerConnection);
+    });
+    c.on('data', onSenderData);
+    c.on('close', () => {
+      conn = null;
+      if (waiter) { waiter.rej(new Error('Connection lost')); waiter = null; }
+      status($('#sstatus'), 'Disconnected. Tap Start over to reconnect.', 'bad');
+    });
+  });
+}
+$('#picker').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); if (!$('#send').hidden) addFiles([...e.dataTransfer.files]); });
+
+const waitFor = t => new Promise((res, rej) => { waiter = { t, res, rej }; });
+function onSenderData(d){
+  if (typeof d !== 'string' || !waiter) return;
+  const m = JSON.parse(d);
+  if (m.t === 'error') { waiter.rej(new Error(m.msg)); waiter = null; }
+  else if (m.t === waiter.t) { waiter.res(m); waiter = null; }
+}
+
+function addFiles(files){
+  if (!conn || !conn.open || !files.length) return;
+  if (!running) batch = { t0: performance.now(), sent: 0, total: 0 };
+  for (const f of files) {
+    const row = rowEl(f.name); row.set(0, fmt(f.size) + ' · waiting');
+    $('#squeue').append(row.el); queue.push({ f, row, state: 'wait' }); batch.total += f.size;
+  }
+  $('#sall').hidden = false;
+  if (!running) run();
+}
+
+async function run(){
+  running = true;
+  try {
+    let it;
+    while ((it = queue.find(q => q.state === 'wait'))) await sendOne(it);
+    $('#sbar').style.width = '100%';
+    $('#stext').textContent = `All done · ${fmt(batch.total)} sent`;
+    status($('#sstatus'), '✓ All files sent', 'ok');
+  } catch (err) {
+    status($('#sstatus'), 'Transfer failed: ' + err.message, 'bad');
+  }
+  running = false;
+}
+
+function progress(it, done){
+  const n = performance.now(); if (n - lastUi < 150) return; lastUi = n;
+  const all = batch.sent + done, sp = all / Math.max((n - batch.t0) / 1000, .001), pct = done / it.f.size * 100;
+  it.row.set(pct, `${fmt(done)} of ${fmt(it.f.size)} · ${Math.round(pct)}%`);
+  $('#sbar').style.width = (all / batch.total * 100) + '%';
+  $('#stext').textContent = `${fmt(all)} of ${fmt(batch.total)} · ${fmt(sp)}/s · ${fmtTime((batch.total - all) / sp)} left`;
+}
+
+async function sendOne(it){
+  const f = it.f, dc = conn.dataChannel;
+  it.state = 'send'; it.row.set(0, 'Starting…');
+  conn.send(JSON.stringify({ t:'meta', name:f.name, size:f.size, type:f.type }));
+  await waitFor('ready');
+  const blk = o => f.slice(o, Math.min(o + READ, f.size)).arrayBuffer();
+  let next = f.size ? blk(0) : null;                  // read the next block while this one is sending
+  for (let off = 0; off < f.size; off += READ) {
+    const buf = await next;
+    if (off + READ < f.size) next = blk(off + READ);
+    for (let p = 0; p < buf.byteLength; p += CHUNK) {
+      while (dc.bufferedAmount > HIGH) {
+        if (!conn || !conn.open) throw new Error('Connection lost');
+        await sleep(5);
+      }
+      conn.send(buf.slice(p, p + CHUNK));
+    }
+    progress(it, Math.max(off + buf.byteLength - dc.bufferedAmount, 0));
+  }
+  conn.send(JSON.stringify({ t:'end' }));
+  await waitFor('done');
+  batch.sent += f.size; it.state = 'done'; it.row.set(100, fmt(f.size) + ' · sent ✓');
+}
+
+/* ===================== RECEIVER ===================== */
+// Writes incoming data straight to disk (OPFS) so a 4 GB file never has to fit in memory.
+const WORKER_SRC = `
+let h, pos = 0;
+onmessage = async e => {
+  const m = e.data;
+  try {
+    if (m.t === 'open') {
+      const root = await navigator.storage.getDirectory();
+      const fh = await root.getFileHandle(m.name, { create: true });
+      h = await fh.createSyncAccessHandle(); h.truncate(0); pos = 0;
+      postMessage({ t: 'opened' });
+    } else if (m.t === 'chunk') {
+      h.write(new Uint8Array(m.buf), { at: pos }); pos += m.buf.byteLength;
+    } else if (m.t === 'close') {
+      h.flush(); h.close(); postMessage({ t: 'closed' });
+    }
+  } catch (err) { postMessage({ t: 'error', msg: String(err) }); }
+};`;
+let worker, pending, cur = null, seq = 0, got = [];
+
+function meter(total){
+  const t0 = performance.now();
+  return done => {
+    const sp = done / Math.max((performance.now() - t0) / 1000, .001);
+    return { pct: total ? done / total * 100 : 100,
+             text: `${fmt(done)} of ${fmt(total)} · ${fmt(sp)}/s · ${fmtTime((total - done) / sp)} left` };
+  };
+}
+const callWorker = msg => Promise.race([
+  new Promise(res => { pending = res; worker.postMessage(msg); }),
+  sleep(5000).then(() => { throw new Error('worker timeout'); })
+]);
+async function cleanOPFS(){
+  try { const root = await navigator.storage.getDirectory();
+        for await (const [name] of root.entries()) await root.removeEntry(name); } catch(e){}
+}
+function askCode(){ show('recv'); $('#codeIn').focus(); }
+$('#codeIn').addEventListener('input', e => {
+  const v = e.target.value.replace(/\D/g, '').slice(0, 6); e.target.value = v;
+  if (v.length === 6) startRecv(v);
+});
+if (/^#\d{6}$/.test(location.hash)) startRecv(location.hash.slice(1));
+
+function startRecv(code){
+  show('recv'); $('#codeBox').hidden = true; keepAwake(); cleanOPFS();
+  status($('#rstatus'), 'Connecting…');
+  const timer = setTimeout(() => status($('#rstatus'),
+    'Still trying… both phones must be on the same Wi-Fi (not a guest network) and the code must be right.', 'warn'), 12000);
+  peer = new Peer({ config: ICE });
+  peer.on('open', () => {
+    conn = peer.connect(PREFIX + code, { serialization: 'raw', reliable: true });
+    conn.on('open', () => {
+      clearTimeout(timer); status($('#rstatus'), '✓ Connected. Waiting for files…', 'ok');
+      showLink($('#rlnk'), conn.peerConnection);
+    });
+    conn.on('data', onRecvData);
+    conn.on('close', () => status($('#rstatus'), 'Disconnected. Tap Start over to reconnect.', 'bad'));
+  });
+  peer.on('error', e => {
+    clearTimeout(timer); $('#codeBox').hidden = false;
+    status($('#rstatus'), e.type === 'peer-unavailable'
+      ? 'Code not found. Check the code on the sending phone.' : 'Connection error (' + e.type + ')', 'bad');
+  });
+}
+
+async function onRecvData(d){
+  if (typeof d !== 'string') {
+    if (!cur) return;
+    cur.got += d.byteLength;
+    if (cur.mem) cur.mem.push(d); else worker.postMessage({ t:'chunk', buf:d }, [d]);
+    const n = performance.now();
+    if (n - cur.ui > 150) { cur.ui = n; const r = cur.meter(cur.got); cur.row.set(r.pct, r.text); }
+    return;
+  }
+  const m = JSON.parse(d);
+  try {
+    if (m.t === 'meta') await beginFile(m);
+    else if (m.t === 'end') await finishFile();
+  } catch (err) {
+    status($('#rstatus'), 'Failed: ' + err.message, 'bad');
+    conn.send(JSON.stringify({ t:'error', msg: err.message })); cur = null;
+  }
+}
+
+async function beginFile(m){
+  const row = rowEl(m.name); row.set(0, 'Receiving…'); $('#rlist').append(row.el);
+  cur = { m, row, got: 0, ui: 0, mem: null, meter: meter(m.size), name: 'qd-' + Date.now() + '-' + (seq++) + '.bin' };
+  status($('#rstatus'), 'Receiving… keep this screen on', 'warn');
+  try {
+    if (!worker) {
+      worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type:'text/javascript' })));
+      worker.onmessage = e => {
+        if (e.data.t === 'error') { pending = null; status($('#rstatus'), 'Disk error: ' + e.data.msg, 'bad'); }
+        else if (pending) { const p = pending; pending = null; p(e.data); }
+      };
+    }
+    await callWorker({ t:'open', name: cur.name });
+  } catch (e) {
+    cur.mem = [];                                   // fallback: keep in memory (small files only)
+    status($('#rstatus'), 'This browser cannot stream to disk, so large files may fail.', 'warn');
+  }
+  conn.send(JSON.stringify({ t:'ready' }));
+}
+
+async function finishFile(){
+  const m = cur.m, row = cur.row; let file;
+  if (cur.mem) file = new File(cur.mem, m.name, { type: m.type });
+  else {
+    await callWorker({ t:'close' });
+    const root = await navigator.storage.getDirectory();
+    const raw = await (await root.getFileHandle(cur.name)).getFile();
+    file = new File([raw], m.name, { type: m.type || 'application/octet-stream' });
+  }
+  if (file.size !== m.size) throw new Error('size mismatch, please send again');
+  row.set(100, fmt(file.size) + ' · received ✓');
+  const b = document.createElement('button'); b.className = 'mini'; b.textContent = 'Save';
+  b.onclick = () => saveFiles([file]); row.el.querySelector('.top').append(b);
+  got.push(file); $('#saveAll').hidden = got.length < 2;
+  cur = null;
+  conn.send(JSON.stringify({ t:'done' }));
+  status($('#rstatus'), '✓ Received. Tap Save on each file, or Save all.', 'ok');
+}
+
+async function saveFiles(files){
+  try { if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files }); return; } }
+  catch (e) { if (e.name === 'AbortError') return; }
+  for (const f of files) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); await sleep(400);
+  }
+}
+$('#saveAll').onclick = () => saveFiles(got);
+</script>
+</body>
+</html>
