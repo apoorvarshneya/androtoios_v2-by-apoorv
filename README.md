@@ -1,4 +1,4 @@
-# QuickDrop
+# AndrIos
 
 Send files between phones over Wi-Fi, straight from the browser. No app, no account, and your files are never uploaded to a server.
 
