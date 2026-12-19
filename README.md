@@ -84,6 +84,3 @@ flowchart TD
 | `READ` | 1 MB | How much of the file is read at once |
 | `HIGH` | 4 MB | Sender pauses when this much is waiting to be sent |
 
-## Credits
-
-Built with [PeerJS](https://peerjs.com) and [qrcodejs](https://github.com/davidshimjs/qrcodejs).
