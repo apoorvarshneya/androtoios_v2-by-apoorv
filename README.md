@@ -84,4 +84,4 @@ flowchart TD
 | `READ` | 1 MB | How much of the file is read at once |
 | `HIGH` | 4 MB | Sender pauses when this much is waiting to be sent |
 
-This file was edited by Claude Code under heavy circumstances by Apoorv
+This file was edited by Claude Code under heavy circumstances by Apoorv .
